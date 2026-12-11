@@ -1,7 +1,9 @@
 import 'package:get/get.dart';
 
 import '../controllers/category_controller.dart';
+import '../core/database/category_local_source.dart';
 import '../core/network/dio_client.dart';
+import '../core/network/network_service.dart';
 import '../middleware/auth_guard_middleware.dart';
 import '../repositories/category_repository.dart';
 import '../screens/categories_screen.dart';
@@ -39,13 +41,19 @@ class AppPages {
       binding: BindingsBuilder(() {
         if (!Get.isRegistered<CategoryRepository>()) {
           Get.lazyPut<CategoryRepository>(
-            () => CategoryRepository(dioClient: Get.find<DioClient>()),
+            () => CategoryRepository(
+              localSource: Get.find<CategoryLocalSource>(),
+              dioClient: Get.find<DioClient>(),
+            ),
           );
         }
         if (!Get.isRegistered<CategoryController>()) {
           Get.lazyPut<CategoryController>(
             () => CategoryController(
               categoryRepository: Get.find<CategoryRepository>(),
+              networkService: Get.isRegistered<NetworkService>()
+                  ? Get.find<NetworkService>()
+                  : null,
             ),
           );
         }

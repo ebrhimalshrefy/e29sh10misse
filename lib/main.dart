@@ -4,25 +4,47 @@ import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
 import 'controllers/auth_controller.dart';
+import 'core/database/app_database.dart';
+import 'core/database/category_local_source.dart';
+import 'core/database/hive_category_source.dart';
 import 'core/network/dio_client.dart';
+import 'core/network/network_service.dart';
 import 'core/storage/token_storage_service.dart';
 import 'repositories/auth_repository.dart';
 import 'routes/app_pages.dart';
+import 'widgets/global_connection_banner.dart';
+
+/// مفتاح التبديل بين محرك التخزين المحلي:
+/// - false: استخدام SQLite عبر Drift (AppDatabase) كخيار افتراضي.
+/// - true: استخدام NoSQL عبر Hive (HiveCategorySource).
+const bool useHiveStorage = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // تهيئة GetStorage قبل قراءة التوكن لتشغيل Auto-Login و AuthGuardMiddleware
   await GetStorage.init();
-  _initCoreDependencies();
+  await _initCoreDependencies();
 
   runApp(const CategoriesManagementApp());
 }
 
-/// تسجيل الخدمات الأساسية بشكل دائم في حاوية GetX.
-void _initCoreDependencies() {
+/// تسجيل الخدمات الأساسية ومحرك التخزين المحلي ومراقب الشبكة بشكل دائم في حاوية GetX.
+Future<void> _initCoreDependencies() async {
   final tokenStorage = Get.put<TokenStorageService>(
     TokenStorageService(),
+    permanent: true,
+  );
+
+  // تهيئة مصدر البيانات المحلي حسب مفتاح useHiveStorage (Strategy Pattern)
+  final CategoryLocalSource localSource =
+      useHiveStorage ? HiveCategorySource() : AppDatabase();
+  await localSource.init();
+  Get.put<CategoryLocalSource>(localSource, permanent: true);
+
+  // تهيئة خدمة مراقبة الشبكة بالزمن الحقيقي (connectivity_plus + HTTP HEAD)
+  await Get.putAsync<NetworkService>(
+    () => NetworkService().init(),
     permanent: true,
   );
 
@@ -93,6 +115,13 @@ class CategoriesManagementApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+
+      // تغليف جميع الشاشات بالراية العامة لحالة الاتصال بالإنترنت
+      builder: (context, child) {
+        return GlobalConnectionBanner(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
 
       theme: ThemeData(
         useMaterial3: true,
